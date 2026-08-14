@@ -17,7 +17,6 @@ use crate::{
     Context, ErrorKind,
 };
 
-/// A shared [`TransactionLog`] manager. Allows multiple threads to interact with a single transaction log.
 #[derive(Debug, Clone)]
 pub struct TransactionManager<Manager: FileManager> {
     state: State,
@@ -29,30 +28,9 @@ impl<Manager> TransactionManager<Manager>
 where
     Manager: FileManager,
 {
-    /// Spawns a new transaction manager. The transaction manager runs its own
-    /// thread that writes to the transaction log.
-    pub fn spawn(directory: &Path, context: Context<Manager>) -> Result<Self, Error> {
-        let (transaction_sender, receiver) = flume::bounded(32);
-        let log_path = Self::log_path(directory);
+    
+    pub fn spawn(directory: &Path, context: Context<Manager>) -> Result<Self, Error> { panic!("STUB: not implemented") }
 
-        let (state_sender, state_receiver) = flume::bounded(1);
-        let thread_context = context.clone();
-        std::thread::Builder::new()
-            .name(String::from("nebari-txlog"))
-            .spawn(move || {
-                ManagerThread::<Manager>::run(&state_sender, &log_path, receiver, thread_context);
-            })
-            .map_err(ErrorKind::message)?;
-
-        let state = state_receiver.recv().expect("failed to initialize")?;
-        Ok(Self {
-            state,
-            transaction_sender,
-            context,
-        })
-    }
-
-    /// Creates a new transaction, exclusively locking `trees`. Will block the thread until the trees can be locked.
     #[must_use]
     pub fn new_transaction<
         'a,
@@ -61,106 +39,35 @@ where
     >(
         &self,
         trees: I,
-    ) -> ManagedTransaction<Manager> {
-        ManagedTransaction {
-            transaction: Some(self.state.new_transaction(trees)),
-            manager: self.clone(),
-        }
-    }
+    ) -> ManagedTransaction<Manager> { panic!("STUB: not implemented") }
 
-    /// Push `transaction` to the log. Once this function returns, the
-    /// transaction log entry has been fully flushed to disk.
-    fn push(&self, transaction: TransactionHandle) -> Result<TreeLocks, Error> {
-        let (completion_sender, completion_receiver) = flume::bounded(1);
-        self.transaction_sender
-            .send(ThreadCommand::Commit {
-                transaction,
-                completion_sender,
-            })
-            .map_err(|_| ErrorKind::Internal(InternalError::TransactionManagerStopped))?;
-        completion_receiver.recv().map_err(|_| {
-            Error::from(ErrorKind::Internal(
-                InternalError::TransactionManagerStopped,
-            ))
-        })
-    }
+    fn push(&self, transaction: TransactionHandle) -> Result<TreeLocks, Error> { panic!("STUB: not implemented") }
 
-    /// Scans the transaction log for entries with ids within `range`. Invokes
-    /// `callback` for each entry found. The scan will always scan forwards
-    /// starting with the lowest ID matching the range.
     pub fn scan<Callback: FnMut(LogEntry<'static>) -> bool>(
         &self,
         range: impl RangeBounds<TransactionId>,
         callback: Callback,
-    ) -> Result<(), Error> {
-        let mut log = TransactionLog::<Manager::File>::read(
-            self.state.path(),
-            self.state.clone(),
-            self.context.clone(),
-        )?;
-        log.scan(range, callback)
-    }
+    ) -> Result<(), Error> { panic!("STUB: not implemented") }
 
-    /// Returns true if the transaction id was recorded in the transaction log. This method caches
-    pub fn transaction_was_successful(&self, transaction_id: TransactionId) -> Result<bool, Error> {
-        self.transaction_position(transaction_id)
-            .map(|position| position.is_some())
-    }
+    pub fn transaction_was_successful(&self, transaction_id: TransactionId) -> Result<bool, Error> { panic!("STUB: not implemented") }
 
-    /// Returns the location on disk of the transaction, if found.
     pub fn transaction_position(
         &self,
         transaction_id: TransactionId,
-    ) -> Result<Option<u64>, Error> {
-        if !transaction_id.valid() {
-            Ok(None)
-        } else if let Some(position) = self.state.transaction_id_position(transaction_id) {
-            Ok(position)
-        } else {
-            let mut log = self.context.file_manager.read(self.state.path())?;
-            let transaction = log.execute(EntryFetcher {
-                state: self.state(),
-                id: transaction_id,
-                vault: self.context.vault(),
-            })?;
-            match transaction {
-                ScanResult::Found { position, .. } => {
-                    self.state
-                        .note_transaction_id_status(transaction_id, Some(position));
-                    Ok(Some(position))
-                }
-                ScanResult::NotFound { .. } => {
-                    self.state.note_transaction_id_status(transaction_id, None);
-                    Ok(None)
-                }
-            }
-        }
-    }
+    ) -> Result<Option<u64>, Error> { panic!("STUB: not implemented") }
 
-    pub(crate) fn drop_transaction_id(&self, transaction_id: TransactionId) {
-        drop(
-            self.transaction_sender
-                .send(ThreadCommand::Drop(transaction_id)),
-        );
-    }
+    pub(crate) fn drop_transaction_id(&self, transaction_id: TransactionId) { panic!("STUB: not implemented") }
 
-    fn log_path(directory: &Path) -> PathBuf {
-        directory.join("_transactions")
-    }
+    fn log_path(directory: &Path) -> PathBuf { panic!("STUB: not implemented") }
 
-    /// Returns the current state of the transaction log.
     #[must_use]
-    pub fn state(&self) -> &State {
-        self
-    }
+    pub fn state(&self) -> &State { panic!("STUB: not implemented") }
 }
 
 impl<Manager: FileManager> Deref for TransactionManager<Manager> {
     type Target = State;
 
-    fn deref(&self) -> &Self::Target {
-        &self.state
-    }
+    fn deref(&self) -> &Self::Target { panic!("STUB: not implemented") }
 }
 
 enum ThreadCommand {
@@ -195,292 +102,69 @@ impl<Manager: FileManager> ManagerThread<Manager> {
         log_path: &Path,
         transactions: flume::Receiver<ThreadCommand>,
         context: Context<Manager>,
-    ) {
-        let state = State::from_path(log_path);
+    ) { panic!("STUB: not implemented") }
 
-        let log = match TransactionLog::<Manager::File>::initialize_state(&state, &context)
-            .and_then(|_| TransactionLog::<Manager::File>::open(log_path, state.clone(), context))
-        {
-            Ok(log) => log,
-            Err(err) => {
-                drop(state_sender.send(Err(err)));
-                return;
-            }
-        };
-        let transaction_id = log.state().next_transaction_id();
-        drop(state_sender.send(Ok(state)));
+    fn save_transactions(mut self) { panic!("STUB: not implemented") }
 
-        Self {
-            state: ThreadState::Fresh,
-            commands: transactions,
-            last_processed_id: transaction_id,
-            pending_transaction_ids: IdSequence::new(transaction_id),
-            log,
-            transaction_batch: Vec::with_capacity(Self::BATCH),
-            completion_senders: Vec::with_capacity(Self::BATCH),
-        }
-        .save_transactions();
-    }
+    fn process_next_command(&mut self) -> bool { panic!("STUB: not implemented") }
 
-    fn save_transactions(mut self) {
-        while self.process_next_command() {}
-    }
+    fn process_next_command_fresh(&mut self) -> bool { panic!("STUB: not implemented") }
 
-    fn process_next_command(&mut self) -> bool {
-        match self.state {
-            ThreadState::Fresh => self.process_next_command_fresh(),
-            ThreadState::Batching => self.process_next_command_batching(),
-            ThreadState::EnsuringSequence => self.process_next_command_ensuring_sequence(),
-        }
-    }
+    fn mark_transaction_handled(&mut self, id: TransactionId) { panic!("STUB: not implemented") }
 
-    fn process_next_command_fresh(&mut self) -> bool {
-        match self.commands.recv() {
-            Ok(command) => {
-                match command {
-                    ThreadCommand::Commit {
-                        transaction:
-                            TransactionHandle {
-                                transaction,
-                                locked_trees,
-                            },
-                        completion_sender,
-                    } => {
-                        self.pending_transaction_ids.note(transaction.id);
-                        if self.pending_transaction_ids.complete() {
-                            // Safe to start a new batch
-                            self.last_processed_id = transaction.id;
-                            self.state = ThreadState::Batching;
-                        } else {
-                            // Need to wait for IDs
-                            self.state = ThreadState::EnsuringSequence;
-                        }
+    fn process_next_command_batching(&mut self) -> bool { panic!("STUB: not implemented") }
 
-                        self.transaction_batch.push(transaction);
-                        self.completion_senders
-                            .push((completion_sender, locked_trees));
-                    }
-                    ThreadCommand::Drop(id) => {
-                        self.mark_transaction_handled(id);
-                    }
-                }
-                true
-            }
-            Err(_) => false,
-        }
-    }
+    fn note_potentially_sequntial_id(&mut self, id: TransactionId) { panic!("STUB: not implemented") }
 
-    fn mark_transaction_handled(&mut self, id: TransactionId) {
-        self.pending_transaction_ids.note(id);
-        if self.pending_transaction_ids.complete() && !self.transaction_batch.is_empty() {
-            self.commit_transaction_batch();
-        }
-    }
+    fn process_next_command_ensuring_sequence(&mut self) -> bool { panic!("STUB: not implemented") }
 
-    fn process_next_command_batching(&mut self) -> bool {
-        match self.commands.try_recv() {
-            Ok(command) => {
-                match command {
-                    ThreadCommand::Commit {
-                        transaction:
-                            TransactionHandle {
-                                transaction,
-                                locked_trees,
-                            },
-                        completion_sender,
-                    } => {
-                        // Ensure this transaction can be batched. If not,
-                        // commit and enqueue it.
-                        self.note_potentially_sequntial_id(transaction.id);
-                        self.transaction_batch.push(transaction);
-                        self.completion_senders
-                            .push((completion_sender, locked_trees));
-                    }
-                    ThreadCommand::Drop(id) => {
-                        self.note_potentially_sequntial_id(id);
-                    }
-                }
-                true
-            }
-            Err(flume::TryRecvError::Empty) => {
-                // No more pending transactions are ready.
-                self.commit_transaction_batch();
-                true
-            }
-            Err(flume::TryRecvError::Disconnected) => false,
-        }
-    }
-
-    fn note_potentially_sequntial_id(&mut self, id: TransactionId) {
-        self.pending_transaction_ids.note(id);
-        if self.pending_transaction_ids.complete() {
-            // Safe to start a new batch
-            self.last_processed_id = id;
-            self.state = ThreadState::Batching;
-        } else {
-            if !self.transaction_batch.is_empty() {
-                self.commit_transaction_batch();
-            }
-            self.state = ThreadState::EnsuringSequence;
-        }
-    }
-
-    fn process_next_command_ensuring_sequence(&mut self) -> bool {
-        match self.commands.recv() {
-            Ok(command) => {
-                match command {
-                    ThreadCommand::Commit {
-                        transaction:
-                            TransactionHandle {
-                                transaction,
-                                locked_trees,
-                            },
-                        completion_sender,
-                    } => {
-                        let transaction_id = transaction.id;
-                        self.transaction_batch.push(transaction);
-                        self.completion_senders
-                            .push((completion_sender, locked_trees));
-                        self.mark_transaction_handled(transaction_id);
-                    }
-                    ThreadCommand::Drop(id) => {
-                        self.mark_transaction_handled(id);
-                    }
-                }
-                true
-            }
-            Err(_) => false,
-        }
-    }
-
-    fn commit_transaction_batch(&mut self) {
-        let mut transaction_batch = Vec::with_capacity(Self::BATCH);
-        std::mem::swap(&mut transaction_batch, &mut self.transaction_batch);
-        transaction_batch.sort_unstable_by(|a, b| a.id.cmp(&b.id));
-        self.last_processed_id = transaction_batch.last().unwrap().id;
-        self.state = ThreadState::Fresh;
-        self.log.push(transaction_batch).unwrap();
-        for (completion_sender, tree_locks) in self.completion_senders.drain(..) {
-            drop(completion_sender.send(tree_locks));
-        }
-    }
+    fn commit_transaction_batch(&mut self) { panic!("STUB: not implemented") }
 }
 
-/// A transaction that is managed by a [`TransactionManager`].
 pub struct ManagedTransaction<Manager: FileManager> {
     pub(crate) manager: TransactionManager<Manager>,
     pub(crate) transaction: Option<TransactionHandle>,
 }
 
 impl<Manager: FileManager> Drop for ManagedTransaction<Manager> {
-    fn drop(&mut self) {
-        if let Some(transaction) = self.transaction.take() {
-            self.manager.drop_transaction_id(transaction.id);
-        }
-    }
+    fn drop(&mut self) { panic!("STUB: not implemented") }
 }
 impl<Manager: FileManager> ManagedTransaction<Manager> {
-    /// Commits the transaction to the transaction manager that created this
-    /// transaction.
-    #[allow(clippy::missing_panics_doc)] // Should be unreachable
-    pub fn commit(mut self) -> Result<TreeLocks, Error> {
-        let transaction = self.transaction.take().unwrap();
-        self.manager.push(transaction)
-    }
+    
+    #[allow(clippy::missing_panics_doc)] 
+    pub fn commit(mut self) -> Result<TreeLocks, Error> { panic!("STUB: not implemented") }
 
-    /// Rolls the transaction back. It is not necessary to call this function --
-    /// transactions will automatically be rolled back when the handle is
-    /// dropped, if `commit()` isn't called first.
-    pub fn rollback(self) {
-        drop(self);
-    }
+    pub fn rollback(self) { panic!("STUB: not implemented") }
 }
 
 impl<Manager: FileManager> Deref for ManagedTransaction<Manager> {
     type Target = LogEntry<'static>;
 
-    fn deref(&self) -> &Self::Target {
-        self.transaction.as_ref().unwrap()
-    }
+    fn deref(&self) -> &Self::Target { panic!("STUB: not implemented") }
 }
 
 impl<Manager: FileManager> DerefMut for ManagedTransaction<Manager> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.transaction.as_mut().unwrap().transaction
-    }
+    fn deref_mut(&mut self) -> &mut Self::Target { panic!("STUB: not implemented") }
 }
 
-/// A handle to an executing transaction.
 pub struct TransactionHandle {
-    /// The transaction being executed.
+    
     pub(crate) transaction: LogEntry<'static>,
-    /// The trees locked by this transaction.
+    
     pub(crate) locked_trees: TreeLocks,
 }
 
-/// A collection of handles that keep trees locked.
 pub type TreeLocks = Vec<TreeLockHandle>;
 
-/// An acquirable lock for a tree.
 #[derive(Debug)]
 pub struct TreeLock {
     data: Arc<TreeLockData>,
 }
 
 impl TreeLock {
-    pub(crate) fn new() -> Self {
-        Self {
-            data: Arc::new(TreeLockData {
-                locked: AtomicBool::new(false),
-                blocked: Mutex::default(),
-            }),
-        }
-    }
+    pub(crate) fn new() -> Self { panic!("STUB: not implemented") }
 
-    pub(crate) fn lock(&self) -> TreeLockHandle {
-        // Loop until we acquire a lock
-        loop {
-            // Try to acquire the lock without any possibility of blocking
-            if self
-                .data
-                .locked
-                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok()
-            {
-                break;
-            }
-
-            let unblocked_receiver = {
-                let mut blocked = self.data.blocked.lock();
-                // Now that we've acquired this lock, it's possible the lock has
-                // been released. If there are no others waiting, we can re-lock
-                // it. If there werealready others waiting, we want to allow
-                // them to have a chance to wake up first, so we assume that the
-                // lock is locked without checking.
-                if blocked.is_empty()
-                    && self
-                        .data
-                        .locked
-                        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                        .is_ok()
-                {
-                    break;
-                }
-
-                // Add a new sender to the blocked list, and return it so that
-                // we can wait for it to be signalled.
-                let (unblocked_sender, unblocked_receiver) = flume::bounded(1);
-                blocked.push(unblocked_sender);
-                unblocked_receiver
-            };
-            // Wait for our unblocked signal to be triggered before trying to acquire the lock again.
-            let _ = unblocked_receiver.recv();
-        }
-
-        TreeLockHandle(Self {
-            data: self.data.clone(),
-        })
-    }
+    pub(crate) fn lock(&self) -> TreeLockHandle { panic!("STUB: not implemented") }
 }
 
 #[derive(Debug)]
@@ -489,34 +173,21 @@ struct TreeLockData {
     blocked: Mutex<Vec<flume::Sender<()>>>,
 }
 
-/// A handle to a lock. Upon dropping, the lock will be released.
 #[derive(Debug)]
 pub struct TreeLockHandle(TreeLock);
 
 impl Drop for TreeLockHandle {
-    fn drop(&mut self) {
-        self.0.data.locked.store(false, Ordering::SeqCst);
-
-        let data = self.0.data.clone();
-        let mut blocked = data.blocked.lock();
-        for blocked in blocked.drain(..) {
-            let _ = blocked.send(());
-        }
-    }
+    fn drop(&mut self) { panic!("STUB: not implemented") }
 }
 
 impl Deref for TransactionHandle {
     type Target = LogEntry<'static>;
 
-    fn deref(&self) -> &Self::Target {
-        &self.transaction
-    }
+    fn deref(&self) -> &Self::Target { panic!("STUB: not implemented") }
 }
 
 impl DerefMut for TransactionHandle {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.transaction
-    }
+    fn deref_mut(&mut self) -> &mut Self::Target { panic!("STUB: not implemented") }
 }
 
 struct IdSequence {
@@ -534,39 +205,13 @@ impl IdSequence {
         }
     }
 
-    pub fn note(&mut self, id: TransactionId) {
-        self.length = ((id.0 + 1).checked_sub(self.start).unwrap()).max(self.length);
-        let offset = usize::try_from(id.0.checked_sub(self.start).unwrap()).unwrap();
-        let index = offset / (usize::BITS as usize);
-        if self.statuses.len() < index + 1 {
-            self.statuses.resize(index + 1, 0);
-        }
-
-        let bit_offset = offset % (usize::BITS as usize);
-        self.statuses[index] |= 1 << bit_offset;
-
-        self.truncate();
-    }
+    pub fn note(&mut self, id: TransactionId) { panic!("STUB: not implemented") }
 
     pub const fn complete(&self) -> bool {
         self.length == 0
     }
 
-    fn truncate(&mut self) {
-        while self.length > 0 {
-            let mask_bits = usize::try_from(self.length).unwrap();
-            let mask_bits = mask_bits.min(usize::BITS as usize);
-            let mask = usize::MAX >> (usize::BITS as usize - mask_bits);
-            if self.statuses[0] & mask == mask {
-                self.statuses.remove(0);
-                let mask_bits = u64::try_from(mask_bits).unwrap();
-                self.start += mask_bits;
-                self.length -= mask_bits;
-            } else {
-                break;
-            }
-        }
-    }
+    fn truncate(&mut self) { panic!("STUB: not implemented") }
 }
 
 #[test]

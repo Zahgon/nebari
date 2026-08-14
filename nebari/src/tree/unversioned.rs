@@ -28,21 +28,16 @@ use crate::{
     ArcBytes, ChunkCache, ErrorKind,
 };
 
-/// An unversioned tree with no additional indexed data.
 pub type Unversioned = UnversionedTreeRoot<()>;
 
-/// A versioned B-Tree root. This tree root internally uses two btrees, one to
-/// keep track of all writes using a unique "sequence" ID, and one that keeps
-/// track of all key-value pairs.
 #[derive(Clone, Debug)]
 pub struct UnversionedTreeRoot<Index>
 where
     Index: Clone + super::EmbeddedIndex<ArcBytes<'static>> + Debug + 'static,
 {
-    /// The transaction ID of the tree root. If this transaction ID isn't
-    /// present in the transaction log, this root should not be trusted.
+    
     pub transaction_id: Option<TransactionId>,
-    /// The by-id B-Tree.
+    
     pub by_id_root:
         BTreeEntry<UnversionedByIdIndex<Index, ArcBytes<'static>>, ByIdStats<Index::Reduced>>,
 
@@ -54,13 +49,7 @@ where
     Index: Clone + super::EmbeddedIndex<ArcBytes<'static>> + Debug + 'static,
     <Self as Root>::Reducer: Default,
 {
-    fn default() -> Self {
-        Self {
-            transaction_id: None,
-            by_id_root: BTreeEntry::default(),
-            reducer: <<Self as Root>::Reducer as Default>::default(),
-        }
-    }
+    fn default() -> Self { panic!("STUB: not implemented") }
 }
 
 impl<Index> UnversionedTreeRoot<Index>
@@ -77,75 +66,7 @@ where
         writer: &'a mut PagedWriter<'w>,
         max_order: Option<usize>,
     ) -> Result<Vec<ModificationResult<UnversionedByIdIndex<Index, ArcBytes<'static>>>>, Error>
-    {
-        modification.prepare()?;
-
-        let total_keys =
-            self.by_id_root.stats(self.reducer()).total_keys() + modification.keys.len() as u64;
-        let by_id_order = dynamic_order(total_keys, max_order);
-        let minimum_children = by_id_order / 2 - 1;
-        let minimum_children =
-            minimum_children.min(usize::try_from(total_keys).unwrap_or(usize::MAX));
-
-        let reducer = self.reducer.clone();
-
-        let mut results = Vec::with_capacity(modification.keys.len());
-
-        while !modification.keys.is_empty() {
-            match self.by_id_root.modify(
-                &mut modification,
-                &mut ModificationContext::new(
-                    by_id_order,
-                    minimum_children,
-                    |key: &ArcBytes<'_>,
-                     value: Option<&ArcBytes<'static>>,
-                     _existing_index,
-                     writer: &mut PagedWriter<'_>| {
-                        if let Some(value) = value {
-                            let position = writer.write_chunk_cached(value.clone())?;
-                            // write_chunk errors if it can't fit within a u32
-                            #[allow(clippy::cast_possible_truncation)]
-                            let value_length = value.len() as u32;
-                            let new_index = UnversionedByIdIndex::new(
-                                value_length,
-                                position,
-                                reducer.0.index(key, Some(value)),
-                            );
-                            results.push(ModificationResult {
-                                key: key.to_owned(),
-                                index: Some(new_index.clone()),
-                            });
-                            Ok(KeyOperation::Set(new_index))
-                        } else {
-                            results.push(ModificationResult {
-                                key: key.to_owned(),
-                                index: None,
-                            });
-                            Ok(KeyOperation::Remove)
-                        }
-                    },
-                    |index, writer| match writer.read_chunk(index.position)? {
-                        CacheEntry::ArcBytes(buffer) => Ok(Some(buffer.clone())),
-                        CacheEntry::Decoded(_) => unreachable!(),
-                    },
-                    self.reducer().clone(),
-                ),
-                None,
-                writer,
-            )? {
-                ChangeResult::Absorb | ChangeResult::Changed | ChangeResult::Unchanged => {}
-                ChangeResult::Remove => {
-                    self.by_id_root.node = BTreeNode::Leaf(vec![]);
-                    self.by_id_root.dirty = true;
-                }
-                ChangeResult::Split => {
-                    self.by_id_root.split_root(&self.reducer().clone());
-                }
-            }
-        }
-
-        Ok(results)
-    }
+    { panic!("STUB: not implemented") }
 }
 
 impl<EmbeddedIndex> Root for UnversionedTreeRoot<EmbeddedIndex>
@@ -158,99 +79,34 @@ where
     type ReducedIndex = ByIdStats<EmbeddedIndex::Reduced>;
     type Reducer = ByIdIndexer<EmbeddedIndex::Indexer>;
 
-    fn default_with(reducer: Self::Reducer) -> Self {
-        Self {
-            transaction_id: None,
-            by_id_root: BTreeEntry::default(),
-            reducer,
-        }
-    }
+    fn default_with(reducer: Self::Reducer) -> Self { panic!("STUB: not implemented") }
 
-    fn reducer(&self) -> &Self::Reducer {
-        &self.reducer
-    }
+    fn reducer(&self) -> &Self::Reducer { panic!("STUB: not implemented") }
 
-    fn count(&self) -> u64 {
-        self.by_id_root.stats(self.reducer()).alive_keys
-    }
+    fn count(&self) -> u64 { panic!("STUB: not implemented") }
 
-    fn dirty(&self) -> bool {
-        self.by_id_root.dirty
-    }
+    fn dirty(&self) -> bool { panic!("STUB: not implemented") }
 
-    fn initialized(&self) -> bool {
-        self.transaction_id.is_some()
-    }
+    fn initialized(&self) -> bool { panic!("STUB: not implemented") }
 
-    fn initialize_default(&mut self) {
-        self.transaction_id = Some(TransactionId(0));
-    }
+    fn initialize_default(&mut self) { panic!("STUB: not implemented") }
 
     fn serialize(
         &mut self,
         paged_writer: &mut PagedWriter<'_>,
         output: &mut Vec<u8>,
-    ) -> Result<(), Error> {
-        output.write_u64::<BigEndian>(
-            self.transaction_id
-                .expect("serializing an uninitialized root")
-                .0,
-        )?;
-        // Reserve space for by_id size.
-        output.write_u32::<BigEndian>(0)?;
+    ) -> Result<(), Error> { panic!("STUB: not implemented") }
 
-        let by_id_size = self.by_id_root.serialize_to(output, paged_writer)?;
-        let by_id_size = u32::try_from(by_id_size)
-            .ok()
-            .ok_or(ErrorKind::Internal(InternalError::HeaderTooLarge))?;
-        BigEndian::write_u32(&mut output[8..12], by_id_size);
+    fn deserialize(mut bytes: ArcBytes<'_>, reducer: Self::Reducer) -> Result<Self, Error> { panic!("STUB: not implemented") }
 
-        Ok(())
-    }
-
-    fn deserialize(mut bytes: ArcBytes<'_>, reducer: Self::Reducer) -> Result<Self, Error> {
-        let transaction_id = Some(TransactionId(bytes.read_u64::<BigEndian>()?));
-        let by_id_size = bytes.read_u32::<BigEndian>()? as usize;
-        if by_id_size != bytes.len() {
-            return Err(Error::data_integrity(format!(
-                "Header reported index size {}, but data has {} remaining",
-                by_id_size,
-                bytes.len()
-            )));
-        };
-
-        let mut by_id_bytes = bytes.read_bytes(by_id_size)?.to_owned();
-
-        let by_id_root = BTreeEntry::deserialize_from(&mut by_id_bytes, None)?;
-
-        Ok(Self {
-            transaction_id,
-            by_id_root,
-            reducer,
-        })
-    }
-
-    fn transaction_id(&self) -> TransactionId {
-        self.transaction_id.unwrap_or_default()
-    }
+    fn transaction_id(&self) -> TransactionId { panic!("STUB: not implemented") }
 
     fn modify(
         &mut self,
         modification: Modification<'_, ArcBytes<'static>, Self::Index>,
         writer: &mut PagedWriter<'_>,
         max_order: Option<usize>,
-    ) -> Result<Vec<ModificationResult<Self::Index>>, Error> {
-        let transaction_id = modification.persistence_mode.transaction_id();
-
-        let results = self.modify_id_root(modification, writer, max_order)?;
-
-        // Only update the transaction id if a new one was specified.
-        if let Some(transaction_id) = transaction_id {
-            self.transaction_id = Some(transaction_id);
-        }
-
-        Ok(results)
-    }
+    ) -> Result<Vec<ModificationResult<Self::Index>>, Error> { panic!("STUB: not implemented") }
 
     fn get_multiple<'keys, KeyEvaluator, KeyReader, Keys>(
         &self,
@@ -265,10 +121,7 @@ where
         KeyEvaluator: FnMut(&ArcBytes<'static>, &Self::Index) -> ScanEvaluation,
         KeyReader: FnMut(ArcBytes<'static>, ArcBytes<'static>, Self::Index) -> Result<(), Error>,
         Keys: Iterator<Item = &'keys [u8]>,
-    {
-        self.by_id_root
-            .get_multiple(keys, key_evaluator, key_reader, file, vault, cache)
-    }
+    { panic!("STUB: not implemented") }
 
     fn scan<
         'keys,
@@ -302,10 +155,7 @@ where
             &Self::Index,
             ArcBytes<'static>,
         ) -> Result<(), AbortError<CallerError>>,
-    {
-        self.by_id_root
-            .scan(range, &mut args, file, vault, cache, 0)
-    }
+    { panic!("STUB: not implemented") }
 
     fn copy_data_to(
         &mut self,
@@ -314,38 +164,5 @@ where
         copied_chunks: &mut HashMap<u64, u64>,
         writer: &mut PagedWriter<'_>,
         vault: Option<&dyn AnyVault>,
-    ) -> Result<(), Error> {
-        let mut scratch = Vec::new();
-        self.by_id_root.copy_data_to(
-            if include_nodes {
-                NodeInclusion::IncludeNext
-            } else {
-                NodeInclusion::Exclude
-            },
-            file,
-            copied_chunks,
-            writer,
-            vault,
-            &mut scratch,
-            &mut |_key,
-                  index: &mut UnversionedByIdIndex<EmbeddedIndex, ArcBytes<'static>>,
-                  from_file,
-                  copied_chunks,
-                  to_file,
-                  vault| {
-                let new_position =
-                    to_file.copy_chunk_from(index.position, from_file, copied_chunks, vault)?;
-
-                if new_position == index.position {
-                    // Data is already in the new file
-                    Ok(false)
-                } else {
-                    index.position = new_position;
-                    Ok(true)
-                }
-            },
-        )?;
-
-        Ok(())
-    }
+    ) -> Result<(), Error> { panic!("STUB: not implemented") }
 }

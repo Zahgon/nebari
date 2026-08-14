@@ -1,4 +1,3 @@
-//! ACID-compliant transaction log and manager.
 
 mod log;
 mod manager;
@@ -12,7 +11,6 @@ pub use self::{
     state::*,
 };
 
-/// A unique identifier of a transaction within a transaction log.
 #[derive(Default, Debug, Clone, Copy, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub struct TransactionId(pub u64);
 
@@ -24,7 +22,5 @@ impl TransactionId {
 }
 
 impl Display for TransactionId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
-    }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { panic!("STUB: not implemented") }
 }
